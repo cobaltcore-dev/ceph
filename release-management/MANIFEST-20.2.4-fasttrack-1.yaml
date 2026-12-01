@@ -1,0 +1,643 @@
+schema_version: 1
+release:
+  product: cobaltcore-storage
+  upstream_base: 20.2.4
+  upstream_tag: v20.2.4
+  upstream_commit: 7f793731f1b39eb4f465e960113d2363c311b964
+  branch: tentacle-20.2.4-cobaltcore-storage
+  effort_milestone: tentacle-20.2.4-cobaltcore-storage
+  downstream_version: 20.2.4-fasttrack-1
+  downstream_tag: release/cobaltcore-storage-v20.2.4-fasttrack-1
+  source_commit: b9c38967569f7c87d23f091265d410e44ed969bc
+  rc_tag: cut/v20.2.4-fasttrack-1-rc1
+  promoted_at: '2026-12-01T07:02:45+00:00'
+  promoted_by: s0nea
+  release_record:
+    file: release-management/releases/v20.2.4-fasttrack-1/RELEASE.md
+    test_evidence_dir: release-management/releases/v20.2.4-fasttrack-1/test-evidence/
+  artifacts:
+  - kind: container-image
+    ref: harbor.clyso.com/c-customers/cobaltcore/ceph/ceph
+    tag: 20.2.4-fasttrack-1
+    digest: sha256:3c5af4162816252109aadc07da91fd6deb5d2e0ec5b4e1d340526511f07c0d23
+  - kind: container-image
+    ref: ghcr.io/cobaltcore-dev/ceph
+    tag: cobaltcore-storage-v20.2.4-fasttrack-1
+    digest: sha256:3c5af4162816252109aadc07da91fd6deb5d2e0ec5b4e1d340526511f07c0d23
+backports:
+- id: 01a10c8c-a7a0-762d-bc2d-051616f550c4
+  title: Fix Swift ACL evaluation for Glance image sharing
+  component: rgw
+  category: fix
+  provenance:
+    type: upstream_pr
+    upstream_prs:
+    - https://github.com/ceph/ceph/pull/68795
+    - https://github.com/ceph/ceph/pull/71490
+    upstream_pr_state: open-in-review
+    upstream_commits:
+    - 0a96b7d44d90126a656575e53629565fcdd9d58b
+    - 6e225714b3037dc4bf6f02066a3b1d28df8b09c0
+    upstream_trackers:
+    - https://tracker.ceph.com/issues/68492
+    - https://tracker.ceph.com/issues/68476
+  justification:
+    type: customer
+    refs:
+    - cobaltcore-dev/cloud-storage#571
+    - cobaltcore-dev/cloud-storage#477
+    public_summary: Fix Swift ACL evaluation with Keystone so Glance images stored in a multi-tenant Swift
+      backend can be shared across projects. Without this fix, accepted shared images are visible to destination
+      projects, but downloading them returns an empty file and fails checksum validation.
+  risk:
+    blast: availability
+    conflict: clean
+    coverage: partial
+    upstream: open-in-review
+    total: 8
+    band: medium
+  risk_notes: 'There is no runtime configuration toggle for this behavior. To disable it after rollout,
+    roll back to the previous RGW package/build and restart or roll the RGW daemons. As an immediate mitigation,
+    remove or restrict the affected Swift cross-project or wildcard ACL entries; a package rollback requires
+    no data migration or ACL rewrite.
+
+    Authorization behavior is affected, but only for Keystone-authenticated RGW requests using Swift/S3
+    ACL interoperability. The backport is clean with no data structure change and includes focused unit
+    coverage plus validation in a Swift/Glance environment.'
+  behavior_change: Authenticated Keystone users can now access containers granted through *:*. S3 requests
+    authenticated through Keystone also honor Swift-style project:user and wildcard ACL entries. Bare
+    role-name ACLs remain intentionally unsupported.
+  upgrade_notes: No configuration, data migration, restart sequencing, or ACL rewrite is needed. Deploy
+    the updated RGW packages and restart/roll the RGW daemons according to the normal upgrade procedure.
+    Existing ACLs take effect automatically.
+  derived:
+    patch_status: active
+    merge_commit: f2e7366dcca0773703f9b8cde4e7001bdd871ad0
+    commits:
+    - ca4a09fccd2bd3bd93b52ded5b1b3b0a8904a2f9
+    - 92984157f700857997042c2721d8e91882176849
+    - f4fd74bc746d02bb14e279a387013496987e5d9d
+- id: 01a11121-2d48-7bc9-b20f-193fd7344cfd
+  title: Add Keystone scope information to ops logging
+  component: rgw
+  category: feature
+  provenance:
+    type: upstream_pr
+    upstream_prs:
+    - https://github.com/ceph/ceph/pull/66111
+    - https://github.com/ceph/ceph/pull/71580
+    upstream_pr_state: merged-main
+    upstream_commits:
+    - 5d6d51eb55648b2c8c563534de4837c90edad78e
+    - 5e468f18f738899f492d6f202278b8387a413ede
+    upstream_trackers:
+    - https://tracker.ceph.com/issues/73702
+    - https://tracker.ceph.com/issues/80318
+  justification:
+    type: customer
+    refs:
+    - cobaltcore-dev/cloud-storage#564
+    - cobaltcore-dev/cloud-storage#335
+    public_summary: 'Add OpenStack Keystone authentication scope information to RGW operations logs.
+
+      It enables audit trails for multi-tenant and compliance-sensitive environments,
+
+      by adding the keystone_scope field (project, user, domain, roles, application
+
+      credentials) to RGW ops logs.'
+  risk:
+    blast: availability
+    conflict: substantive
+    coverage: weak
+    upstream: merged-main
+    total: 9
+    band: medium
+  risk_notes: 'Scope logging with rgw_keystone_scope_include_user=true writes human-readable
+
+    usernames to ops logs, which may have GDPR / privacy implications.
+
+
+    The cherry-pick drops upstream 47166556c5b commit. It is not in tentacle and
+
+    the upstream commit 5d6d51eb556 was written on top of it.
+
+    rgw::auth::RemoteApplier::AuthInfo therefore diverges from upstream main by one
+
+    positional parameter. Future backports touching those auth paths will conflict
+
+    there and must be resolved by hand.'
+  behavior_change: 'Keystone scope (project, domain, roles) appears in RGW ops logs. This feature
+
+    is OFF by default.
+
+
+    The top-level ops-log user field is not populated with the Keystone username.
+
+    That identity is available only as keystone_scope.user, gated on
+
+    rgw_keystone_scope_include_user=true. This differs from upstream main and from
+
+    the squid backport 01a06155.'
+  upgrade_notes: "rgw_keystone_scope_enabled (default: false) - enable Keystone scope in the ops\n  log\n\
+    rgw_keystone_scope_include_roles (default: true) - include role names into the\n  ops log\nrgw_keystone_scope_include_user\
+    \ (default: false) - adds human-readable names\n  for project_name, domain names, user_name and app_cred_name.\
+    \ Leave false\n  unless the GDPR implications above are accepted."
+  derived:
+    patch_status: active
+    merge_commit: f6faaffc7f01ffaf8ff88c677eb7c168cb8db8f7
+    commits:
+    - 3916cc3723efb609909dcc60b5aa6302a1bb9082
+    - 41dc5567c453a03b0b66ade03a1b937ca857a7b1
+- id: 01a11a76-84c1-7371-840f-b82c5fbf1a72
+  title: rate limit "retry after" header + "rgw_ratelimit_interval" change
+  component: rgw
+  category: feature
+  provenance:
+    type: upstream_pr
+    upstream_prs:
+    - https://github.com/ceph/ceph/pull/64762
+    - https://github.com/ceph/ceph/pull/66509
+    - https://github.com/ceph/ceph/pull/68210
+    upstream_pr_state: merged-main
+    upstream_commits:
+    - dae572d50080609c77d7131cfc99b1fb3f16d31b
+    - 91e9f00a7543c4651a983c2d785696a069d8ab28
+    - 3dae903c9a31fe5161058a4bb1cfe4092839eb29
+    upstream_trackers:
+    - https://tracker.ceph.com/issues/72894
+    - https://tracker.ceph.com/issues/74088
+    - https://tracker.ceph.com/issues/64083
+    - https://tracker.ceph.com/issues/67655
+  justification:
+    type: customer
+    refs:
+    - cobaltcore-dev/cloud-storage#588
+    - https://github.com/ceph/ceph/commit/3dae903c9a31fe5161058a4bb1cfe4092839eb29
+    - https://tracker.ceph.com/issues/64083
+    - https://tracker.ceph.com/issues/67655
+    - 'plus:'
+    - ceph/ceph#64762
+    - See also the squid backport effort for retry after that includes the
+    - ratelimit_interval change
+    - https://github.com/cobaltcore-dev/ceph/pull/19/commits
+    public_summary: "Clients rejected by RGW rate limiting receive no guidance on when to retry, so\n\
+      they either back off far longer than necessary or hammer the endpoint until\nthey succeed. This\
+      \ backport adds a `Retry-After` header to rate-limited\nresponses, computed from the client's actual\
+      \ token deficit and replenishment\nrate.\n\nIt also adds rate limiting for LIST and DELETE operations,\
+      \ which previously\ncould not be limited independently of general read and write traffic, and makes\n\
+      the token bucket accumulation window configurable via `rgw_ratelimit_interval`.\n\nAdditionally,\
+      \ the backport fixes a bug. With rate limiting enabled but an\nindividual limit left at 0 (unlimited),\
+      \ ops tokens are still deducted per\nrequest while never being refilled. That is harmless on its\
+      \ own, because the\ncredit isn't checked while the limit is 0. But if the operator later sets that\n\
+      limit, the credit may already be far negative and recovers only at the newly \nconfigured rate, so\
+      \ the user can be blocked for a long time."
+  risk:
+    blast: availability
+    conflict: trivial
+    coverage: partial
+    upstream: merged-main
+    total: 7
+    band: medium
+  risk_notes: "**Blast: availability.**\n- The backport changes the request admission. A defect is more\
+    \ likely to change\n  how traffic is accepted or rejected than to corrupt data.\n- `dae572` bumps\
+    \ `RGWRateLimitInfo` from struct_v 1 to 2 to add `max_list_ops`\n  and `max_delete_ops`. Reading old\
+    \ records with the new build is safe: the\n  `struct_v >= 2` guards default both new fields to `0`,\
+    \ so v1 records decode\n  and behave as before.\n  The other direction is not. `compat_v` stays at\
+    \ `1` while the new fields are\n  inserted in the middle of the field order. So an old decoder doesn't\
+    \ reject a\n  v2 record. It reads it positionally and shifts the fields: `max_list_ops`\n  ends up\
+    \ in `max_write_bytes`, `max_delete_ops` in `max_read_bytes`, and\n  `enabled` gets the low byte of\
+    \ the real `max_write_bytes`. An RGW on the old\n  build reading a record written with `max_list_ops\
+    \ = 100` applies a 100 byte\n  write bandwidth limit. There is no decode error, just wrong values.\n\
+    \  v2 records only appear once a rate limit is written by the new build\n  (`radosgw-admin ratelimit\
+    \ set` or the admin REST API). The upgrade itself\n  does not rewrite stored records, so an upgrade\
+    \ without a config change\n  produces no v2 data.\n- Additionally, there is a minor issue the backport\
+    \ (`91e9f00`) introduces. If\n  the user is charged for a request and the bucket rejects the request,\
+    \ the\n  user gets the token back. The problem: it also happens if the user has\n  unlimited access.\n\
+    \  So the amount of credits for a user can grow over time. However, it doesn't\n  matter much because\
+    \ it's corrected by increase_tokens, min(max * 1000, …) on\n  the next refill. Compared to the issue\
+    \ the commit is fixing, it's a minor one.\n\n**Conflict: trivial.** `91e9f00` and `3dae903` both cherry-pick\
+    \ onto the branch\nwith no conflicts at all. Only `dae572` was cherry-picked with minor conflicts\n\
+    that are documented as part of the commit message.\n\n**Coverage: partial.**\n- `91e9f00` adds four\
+    \ regression tests\n  (`unlimited_access_not_left_large_*_ops_budget`)\n- `3dae903` adds\n  `TEST(RGWRateLimitEntry,\
+    \ compute_delay)` and updates the existing suite to\n  the new `int64_t` return\n- `dae572` contributed\
+    \ both unit and integration tests for the new admin\n  options.\n\nNo test covers the refund asymmetry\
+    \ described above."
+  behavior_change: "- Rate-limited S3 responses now carry a `Retry-After` header giving the seconds\n\
+    \  until the client's credit recovers. The status code is unchanged, still\n  `503` (Swift: `498`).\
+    \ Operators who need `429` must remap at the proxy layer.\n- New rate limit dimensions `max_list_ops`\
+    \ and `max_delete_ops` can be set via\n  `radosgw-admin ratelimit set` and the admin REST API. Both\
+    \ default to `0`\n  (unlimited).\n- New config option `rgw_ratelimit_interval` (default `60` seconds)\
+    \ controls\n  the token bucket accumulation window. Previously hardcoded at 60, so it stays\n  the\
+    \ same in case of the default value.\n- Ops counters no longer accumulate unbounded debt while a limit\
+    \ is `0`. A user\n  who would previously have been rejected for hours or days on first enabling a\n\
+    \  limit now starts from a clean budget."
+  upgrade_notes: '`rgw_ratelimit_interval` is flagged `startup`, so changing it from the default
+
+    requires an RGW restart.
+
+
+    Don''t change any rate limit configuration until all RGWs run the new build.`RGW_ATTR_RATELIMIT` is
+    shared state read by every RGW, radosgw-admin and the
+
+    admin REST API. A `ratelimit set` during the rollout rewrites the record as v2
+
+    and any RGW still on the old build misreads it (see Risk notes). Reads are
+
+    unaffected, so the rolling restart itself is safe, only writes create v2
+
+    records.'
+  derived:
+    patch_status: active
+    merge_commit: 116222ce1400efbde64e0629ef9938b8163d9d56
+    commits:
+    - 512e9304a3ce652b0aab9e77a524b4cbb2eda7aa
+    - 137a8e332e44b377c475cf9fe9fda2f24bc07f83
+    - b9b783a8c27436ff766d340533cd37559c1f54f9
+    - 4a41a9b4ec7b412cc40490a995c21371e7046404
+    - 5c3e965a174140e7be985d4eaa98096880f7a1a9
+  data_structure_change:
+    struct_v_bump: RGWRateLimitInfo 1 -> 2
+    upstream_coordinated: true
+- id: 01a11b0e-da4d-7890-bfeb-43841f3aab2d
+  title: Write Lock Lua Extensions
+  component: rgw
+  category: feature
+  provenance:
+    type: upstream_pr
+    upstream_prs:
+    - https://github.com/ceph/ceph/pull/67219
+    - https://github.com/ceph/ceph/pull/67548
+    - https://github.com/ceph/ceph/pull/66065
+    upstream_pr_state: merged-main
+    upstream_commits:
+    - 4924831fc52b05557d42c68065f8b15a83117ba5
+    - 15a36f1fb286cd3c30df0244fb4dd91dcc644287
+    - cb6a2e99bf7ed01ac5db3e1e24d65fa3979b841f
+    upstream_trackers:
+    - https://tracker.ceph.com/issues/75195
+    - https://tracker.ceph.com/issues/74756
+    - https://tracker.ceph.com/issues/73485
+    previous_backport: 01a0d3b1-e48a-7f08-ab0d-0a549f628691
+  justification:
+    type: customer
+    refs:
+    - cobaltcore-dev/cloud-storage#561
+    - cobaltcore-dev/cloud-storage#310
+    public_summary: 'RGW Lua scripting extensions to allow "Write Lock" feature
+
+
+      New postAuth Lua hook point that runs after authentication / authorization but before the operation
+      executes.
+
+      Lua scripts can now read bucket tags.
+
+      Lua scripts can abort request processing.'
+  risk:
+    blast: availability
+    conflict: trivial
+    coverage: strong
+    upstream: merged-main
+    total: 6
+    band: low
+  risk_notes: 'The postAuth hook runs on every request. A slow or buggy Lua script will add latency to
+    all S3 operations.
+
+
+    The blocking-requests feature (ceph/ceph#66065) was already present on tentacle before this branch
+
+    point, so only the bucket-tags and postAuth-hook commits were cherry-picked here; the conflicts
+
+    encountered were mechanical (doc wording / duplicate test additions already covered by later
+
+    upstream formatting changes on this branch), not logic changes.'
+  behavior_change: 'A new postAuth Lua hook point is available. Scripts can read bucket
+
+    tags and abort request processing. Lua is inactive out of the box (no
+
+    scripts are uploaded by default).'
+  upgrade_notes: No dedicated feature flag; controlled by whether a Lua script is uploaded via radosgw-admin.
+  derived:
+    patch_status: active
+    merge_commit: 5ec6bf55994ea35f5f995fb0b44ed62511440ed3
+    commits:
+    - cd57df7bd76f6883385d2ee51eaa4c6856d97ad7
+    - 4c1ce5d97d6445d038b5f7324064f4291bd77a77
+    - 75fa2e050a0d887a81544950634f7c98b43e427c
+    - 99dfdb6c0f0c9e4c48a7124126862bc46e3ab0bb
+- id: 01a12f91-ee54-7edc-80b3-610fd82571ba
+  title: Fix Existing Build Errors
+  component: build
+  category: fix
+  provenance:
+    type: upstream_pr
+    upstream_prs:
+    - https://github.com/ceph/ceph/pull/71165
+    - https://github.com/ceph/ceph/pull/71190
+    upstream_commits:
+    - 6b206bc281c05b773b3e24c11b248a45c86ffed4
+    - a8eddc15b6a7a6ddad7bc4cac27af2022cb3999b
+    upstream_pr_state: merged-stable
+    previous_backport: 01a0c326-e041-718b-bf29-f10dc5260620
+  justification:
+    type: engineering
+    refs:
+    - cobaltcore-dev/cloud-storage#601
+    public_summary: custom github build process uses -Werror and is failing. These errors are fixed in
+      upstream after release 20.2.4
+  risk:
+    blast: availability
+    conflict: clean
+    coverage: strong
+    upstream: merged-stable
+    total: 5
+    band: low
+  risk_notes: fixes warnings that will be treated as errors during build for unit tests
+  behavior_change: ''
+  upgrade_notes: No configuration, data migration, restart sequencing, or ACL rewrite is needed.
+  derived:
+    patch_status: active
+    merge_commit: fa77b460646f6b7e25ab0822209831d2a768ec2c
+    commits:
+    - 39b8ce40eb6e8069d56b8ea19fb41442c1f8fdd7
+    - 9763e6af16cfbc435db014b9fe6ee4c6f0402c40
+    - 8a639d150de8ac9f3da9409722fabb9f11fb2d98
+    - 42991c7d040a576ebf38f85cf368110f16b4cc4a
+    - a9c6f3c9fc61db664d419b9c31e9ad8b0481efe8
+    - 52c577e85fac4ada8ddab32e99edca232f664634
+    - bfabf7ecd7b7e8f32bba07a670d9da74b34d9599
+    - b57c661c7244e257e60e74f1c998d6634c3a5a1d
+    - 78090b2397f83f90722a6fffc37fb4282fbd65db
+    - c150a8128c2facc245812e0f6d1a5c65476bf6d1
+    - fea0f401221ae2403c45755ea76015a332b7bff9
+    - a9c30276568a301539cb604f126856eefa8760ab
+- id: 01a16411-8df8-7e1f-baaf-8aa40a09ecdd
+  title: 'IAM / Bucket Policy: Keystone role and user ID support'
+  component: rgw
+  category: feature
+  provenance:
+    type: upstream_pr
+    upstream_prs:
+    - https://github.com/ceph/ceph/pull/67752
+    upstream_pr_state: merged-main
+    upstream_commits:
+    - b06b7a82ed1a5c57dce8b9ce2fa0931fe0f55ff7
+    previous_backport: 01a0cdb3-3f84-74ab-9403-c7638a039697
+  justification:
+    type: customer
+    refs:
+    - cobaltcore-dev/cloud-storage#566
+    - cobaltcore-dev/cloud-storage#565
+    - cobaltcore-dev/cloud-storage#380
+    - cobaltcore-dev/cloud-storage#372
+    public_summary: 'Allows Keystone role names and user IDs to be injected as `keystone:role` and
+
+      `keystone:userid` condition keys in S3 bucket policies, enabling role-based and
+
+      per-user access control via standard IAM policy conditions.'
+  risk:
+    blast: cosmetic
+    conflict: trivial
+    coverage: strong
+    upstream: merged-main
+    total: 5
+    band: low
+  risk_notes: "**blast: cosmetic** — purely additive. Two new condition keys are populated for\nKeystone-authenticated\
+    \ requests. No existing condition key, policy or auth path\nchanges meaning, and non-Keystone requests\
+    \ are untouched.\n\n**conflict: trivial**\n\n**coverage: strong** — \n47/47 unit tests pass in `unittest_rgw_iam_policy`.\n\
+    14/14 live checks pass against vstart RGW and a real Keystone, with two\nmulti-role users in one project:\
+    \ `keystone:role` matching (single value,\nmulti-value, shared role, absent role), case handling (`StringEquals`\
+    \ is\ncase-sensitive, `StringEqualsIgnoreCase` is not), `keystone:userid` matching per\nuser, `StringLike`\
+    \ wildcards, and three `StringNotEquals` cases that confirm the\nAND semantics with multiple roles.\n\
+    7/7 live grant checks pass with non-owner users from a second project: `Allow`\non `keystone:role`\
+    \ or `keystone:userid` grants exactly the listed read, list,\nwrite and delete actions, users without\
+    \ the role or ID get nothing, and `Deny`\noverrides `Allow`."
+  behavior_change: 'Requests authenticated via Keystone now expose two additional IAM policy
+
+    condition keys: `keystone:role` (one entry per role, lowercased) and
+
+    `keystone:userid` (the Keystone user UUID). Requests not authenticated via
+
+    Keystone are unchanged, and no existing policy changes behaviour.
+
+
+    ### Two points for policy authors
+
+
+    Role names in policies are case-sensitive. Roles are lowercased on the way into
+
+    the policy environment, so how the role is spelled in Keystone does not matter,
+
+    but the value typed in the policy is compared exactly. A policy containing
+
+    `"TestRole"` never matches and gives no warning. Write role names in lower case,
+
+    or use `StringEqualsIgnoreCase`.
+
+
+    Rules that distinguish between users of the same project must be written as
+
+    `Deny`. All users in an OpenStack project share a single RGW account, so each is
+
+    an owner of buckets created there, and owners are not restricted by `Allow`
+
+    conditions. `Deny` statements do apply to owners and discriminate correctly.'
+  upgrade_notes: None.
+  derived:
+    patch_status: active
+    merge_commit: c2fb3be50debd7caeb42a410d4777af472078073
+    commits:
+    - 62a4f0c62d32ac25f82fb60ccbffb8a58106bbde
+    - 673fdcf9c7f49f39e73e9801f5737df7ca3dc88a
+    - 3c6cca28a2961e30b736ee9144e5fd3f7b932e2a
+    - f1d804596b054b6c684f0961ae86d787bb36b32e
+- id: 01a177f4-63f1-7e3d-a389-f72fcfbb888d
+  title: 'tentacle: cephadm/tests: pre-import tracemalloc to avoid pyfakefs setup race'
+  component: build
+  category: fix
+  provenance:
+    type: upstream_pr
+    upstream_prs:
+    - https://github.com/ceph/ceph/pull/71189
+    - https://github.com/ceph/ceph/pull/71163
+    upstream_pr_state: merged-main
+    upstream_commits:
+    - 44eff9c1937ea71ac3cd272b08c9dc16660aff10
+    - 79898177cb5f13da1631bb7e22f41248beeb54dc
+    upstream_trackers:
+    - https://tracker.ceph.com/issues/79677
+  justification:
+    type: engineering
+    refs:
+    - cobaltcore-dev/cloud-storage#627
+    - ceph/ceph#71189
+    - ceph/ceph#71163
+    - https://tracker.ceph.com/issues/79677
+    public_summary: 'Fixes an intermittent failure in the cephadm unit test suite that caused
+
+      `make check` to fail spuriously. No runtime behaviour changes.'
+  risk:
+    blast: cosmetic
+    conflict: clean
+    coverage: weak
+    upstream: merged-main
+    total: 6
+    band: low
+  risk_notes: None
+  behavior_change: None
+  upgrade_notes: None
+  derived:
+    patch_status: active
+    merge_commit: 9b91c90f52ae0b468f33143113d9c9b5bafa17f3
+    commits:
+    - a639ae78bfe0453c3eea03181ea364ce52b9a69b
+    - 4a248ded0a074e6d58c954f6ab107164cb77fd2b
+- id: 01a1799e-f898-75cc-9444-e275adb11100
+  title: KMS Cache
+  component: rgw
+  category: feature
+  provenance:
+    type: upstream_pr
+    upstream_prs:
+    - https://github.com/ceph/ceph/pull/61256
+    upstream_pr_state: merged-main
+    upstream_commits:
+    - 12de72b3f34f53357e5a918b55f4a5d20c200761
+    upstream_trackers:
+    - https://tracker.ceph.com/issues/68524
+  justification:
+    type: customer
+    refs:
+    - cobaltcore-dev/cloud-storage#562
+    - cobaltcore-dev/cloud-storage#125
+    public_summary: 'Adds a secure in-memory cache for SSE-KMS encryption keys retrieved
+
+      from Barbican (or other KMS backends), eliminating redundant
+
+      round-trips on repeated access to the same encrypted objects. Uses a
+
+      new SIEVE-based eviction cache (WebCache) and stores decrypted secrets
+
+      in the Linux kernel keyring. Please refer to the Ceph documentation on
+
+      how to configure this feature.'
+  risk:
+    blast: data-loss
+    conflict: substantive
+    coverage: partial
+    upstream: merged-main
+    total: 9
+    band: medium
+  risk_notes: "- The cache keeps each key for a TTL (time to live, how long an entry\n  stays valid).\
+    \ If an operator deletes or rotates a key in Barbican,\n  radosgw uses the cached key until the TTL\
+    \ ends.\n- The new async function `async::call_once` and the WebCache are new\n  library code. This\
+    \ release is the first to ship them.\n- For production workloads, you must tune the cache size and\
+    \ the\n  system keyring quota. Refer to the Ceph documentation.\n\n### Known bugs\n\nThe two known\
+    \ bugs have low risk. Neither bug changes stored data or\nthe result of a request that succeeds. Upstream\
+    \ PR\nhttps://github.com/ceph/ceph/pull/73032 fixes both bugs. The PR is\nunder review, and this backport\
+    \ does not include it.\n\n#### Slow shutdown (https://tracker.ceph.com/issues/81968)\n\nradosgw shutdown\
+    \ can hang for up to 2 minutes. The TTL reaper is a\nbackground task that removes expired cache entries.\
+    \ At shutdown,\nradosgw sends a stop signal to the reaper. If the signal arrives\nbetween the end\
+    \ of the reaper timer and the next reaper step, the\nreaper does not see it. That window is very short.\
+    \ By default, the\ntimer ends once every 10 seconds (the smallest cache TTL).\n\nIf the reaper misses\
+    \ the stop signal, the `rgw_exit_timeout_secs` alarm\n(default 2 minutes) or the systemd stop timeout\
+    \ ends the process. The\nresult is a rare slow restart. The valgrind leak report in the tracker\n\
+    comes from the stuck reaper at exit. Memory does not grow while\nradosgw runs.\n\n#### No cache in\
+    \ a daemonized radosgw (https://tracker.ceph.com/issues/82031)\n\nThe KMS cache does not work in a\
+    \ daemonized radosgw. A daemonized\nradosgw starts without `-f` and moves to the background with `fork()`.\n\
+    This mode is uncommon. Standard deployment tools (e.g. Rook, cephadm)\nstart radosgw in the foreground.\n\
+    \nIf a thread reads a secret that a different thread cached, the read\nfails. That request returns\
+    \ `ERR_INTERNAL_ERROR`, and the cache turns\nitself off. After that, radosgw does one KMS lookup per\
+    \ request, as\nbefore this feature.\n\nTo prevent this bug, start radosgw with `-f`. If you cannot\
+    \ use `-f`,\nset `rgw_crypt_s3_kms_cache_enabled = false`."
+  behavior_change: 'Repeated SSE-KMS access no longer hits the KMS backend on every
+
+    request; decrypted secrets are cached in-memory and in the Linux
+
+    kernel keyring. KMS-cache is ON out of the box.'
+  upgrade_notes: 'Feature flag: rgw_crypt_s3_kms_cache_enabled. Set false to disable
+
+    caching entirely and revert to per-request KMS lookups.'
+  derived:
+    patch_status: active
+    merge_commit: b9c38967569f7c87d23f091265d410e44ed969bc
+    commits:
+    - ecae0174c34fd023792eb20d578088ce817327f6
+    - e98e65988cecef1f4f977ed66180b87207d969cd
+    - e83b7a2b8d77ec540e6f72253cc832e029b149e6
+    - 363a4caf2d6a4ea9d0de76e96bd2d2e467ff3944
+    - bc5cb4eb684e9254bfb29bbf74e7bd1628c60c50
+    - cd437a0d1263ddfbeabf3cd6ceb2646d703bf400
+    - a577ef71686a4ff816285aef12357c436664a873
+    - 0517788135e9ff542d4d32ff639e1f94b4c044a5
+    - aac7c53d4e7f0b578d1012badacc0779b071b3a7
+    - 8e31b01ba46f4b7608d428a5abf5ef07e8b1c422
+    - cbe7f28ae1e812c3f611e33d178844941df932fe
+    - 391dd922ce6af0f1ab974ac9ea4fe45904218531
+    - a514883c76487a1c04d5c1e30a96e5659be88021
+    - e0a1577af56bc506971d693d09820359bdcce5a1
+    - 28028bf690536690cf00927defe11128865d60b2
+    - 18f1d3ffb1a549b1f733ee8ceb9d5bcde08e8646
+    - c20aac96e858e32ca5f6cd220c8f98a8fadf2d67
+    - 7803e4343486e7a05ae62cbf57cf5ae9a0adaace
+    - 49b30182d1aeba4d2255360143c959d991578c55
+    - abad40f2f0d70ffa42e8321c3d0c1e74f06ba2c2
+    - e226369c440ad5c92420456ec7461b482e34c512
+- id: 01a18d83-9554-7c5f-8407-f6a30b7f3c9f
+  title: Keystone Project RO/Viewer role + Implicit Deny
+  component: rgw
+  category: feature
+  provenance:
+    type: upstream_pr
+    upstream_prs:
+    - https://github.com/ceph/ceph/pull/70372
+    upstream_pr_state: merged-main
+    upstream_commits:
+    - 87252a5deac6450dafc5d2e279aa0671509d1c1a
+    - ba0c6ade977334f9b5cd01d5dc56354c9ad43507
+    - dcc1de7d4d28bf825b1479cf48018c4ab847bf6a
+    previous_backport: 01a14417-d161-7221-87ad-c32f7e8170ec
+  justification:
+    type: customer
+    refs:
+    - cobaltcore-dev/cloud-storage#566
+    public_summary: 'Adds two Keystone roles: a project reader (`rgw_keystone_accepted_project_reader_roles`),
+      read-only by default, and an implicit-deny role (`rgw_keystone_implicit_deny_roles`), no access
+      by default. Both can be granted more through bucket policy using `keystone:userid` or `keystone:role`.'
+  risk:
+    blast: availability
+    conflict: substantive
+    coverage: strong
+    upstream: merged-main
+    total: 7
+    band: medium
+  risk_notes: '**blast: availability** — off by default, but it changes how permissions are computed for
+    every Keystone user. A mistake could remove access; no data is at risk.
+
+
+    **conflict: substantive** — tentacle lacks some newer upstream code, so STS, SNS topics and the new
+    unit test needed small manual adaptations. Merged code matches upstream otherwise.
+
+
+    **coverage: strong** — unit tests and live tests against RGW and Keystone pass. They cover read-only
+    and no-access defaults, policy overrides by `keystone:userid` and `keystone:role`, `Deny` precedence
+    and cross-project isolation.'
+  behavior_change: 'Two new options, empty by default:
+
+
+    - `rgw keystone accepted project reader roles` — user is read-only within its project.
+
+    - `rgw keystone implicit deny roles` — user has no access without an explicit policy grant.
+
+
+    The most permissive accepted role wins (`member` or `admin` gives full control). A bucket policy naming
+    the user or role can grant more, for that bucket only. Bucket creation and STS `AssumeRole` are always
+    refused for these users.'
+  upgrade_notes: None. Both options default to empty.
+  derived:
+    patch_status: active
+    merge_commit: 6fc4e9481b21ed6ddfb91b5521d70a35593916fd
+    commits:
+    - 89c4e17f724ea2136ac74e8689d360fcdac5d920
+    - b59c8fbbf20fa7684b7daba3ee65261164f1cbbf
+    - 464768965589303ee6fecac5ef9e26ecef5dca07
+    - e483fa1b5f7fcf13c659a75dc7d1c224d0b3b82e
